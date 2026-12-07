@@ -111,14 +111,15 @@
 <body>
   <h1>⭐ みんなで作るゲーム</h1>
   <p class="sub">テスト用ゲーム「星あつめ」― 30秒で星を何個あつめられる？<br>
-  金の星は+5点、黒い星は-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
-  落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金） +5</span> ／ <span class="bad">★ お邪魔（黒） -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
+  金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
+  落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。</p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
     <div id="combo"></div>
     <div>のこり <span id="time">30</span> 秒</div>
+    <div>ベスト <span id="best">0</span></div>
   </div>
   <div class="col"><div id="timebar"><div id="timefill"></div></div></div>
 
@@ -164,6 +165,7 @@ const GAME_TIME = 30;
 const scoreEl = document.getElementById('score');
 const timeEl = document.getElementById('time');
 const comboEl = document.getElementById('combo');
+const bestEl = document.getElementById('best');
 const timefillEl = document.getElementById('timefill');
 const overlay = document.getElementById('overlay');
 const ovTitle = document.getElementById('ov-title');
@@ -248,6 +250,7 @@ function updateHud() {
   timeEl.textContent = Math.max(0, Math.ceil(timeLeft));
   comboEl.textContent = feverTime > 0 ? 'FEVER!' : (combo >= 2 ? combo + ' コンボ!' : '');
   comboEl.classList.toggle('hot', combo >= 8);
+  bestEl.textContent = best;
   const ratio = Math.max(0, timeLeft / GAME_TIME);
   timefillEl.style.width = (ratio * 100) + '%';
   timefillEl.classList.toggle('low', timeLeft <= 5.5 && mode === 'playing');
@@ -257,15 +260,18 @@ function updateHud() {
 function spawnStar() {
   const roll = Math.random();
   let kind = 'normal';
-  if (elapsed > 5 && roll < 0.10) kind = 'meteor';
-  else if (elapsed > 5 && roll < 0.18) kind = 'dark';
-  else if (roll < 0.26) kind = 'gold';
+  if (roll < 0.05) kind = 'clock';
+  else if (roll < 0.09) kind = 'big';
+  else if (elapsed > 5 && roll < 0.18) kind = 'meteor';
+  else if (elapsed > 5 && roll < 0.25) kind = 'dark';
+  else if (elapsed > 5 && roll < 0.29) kind = 'bomb';
+  else if (roll < 0.36) kind = 'gold';
   stars.push({
     kind: kind,
     x: 22 + Math.random() * (W - 44),
     y: -22,
-    r: kind === 'gold' ? 14 : kind === 'meteor' ? 12 : 10,
-    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0),
+    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : 10,
+    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0),
     rot: Math.random() * Math.PI * 2
   });
 }
@@ -305,6 +311,29 @@ function drawMeteor(x, y, r, rot) {
   ctx.restore();
 }
 
+function drawBomb(x, y, r, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(rot) * 0.4);
+  ctx.fillStyle = '#2b2b33';
+  ctx.beginPath(); ctx.arc(0, 2, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.25, r * 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a6d3b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -r + 2); ctx.quadraticCurveTo(3, -r - 5, 7, -r - 6); ctx.stroke();
+  ctx.fillStyle = '#ffb703';
+  ctx.beginPath(); ctx.arc(8, -r - 6, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawClock(x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.font = (r * 2) + 'px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('⏰', 0, 1);
+  ctx.restore();
+}
+
 function drawStarShape(x, y, r, rot, fill, stroke) {
   ctx.save();
   ctx.translate(x, y);
@@ -338,7 +367,10 @@ function draw(now) {
   }
   for (const s of stars) {
     if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
+    else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00');
     else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
+    else if (s.kind === 'bomb') drawBomb(s.x, s.y, s.r, s.rot);
+    else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
     else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
     else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
   }
@@ -432,23 +464,28 @@ function onCatch(s) {
     burst(s.x, s.y, '#ff7b7b', 10);
     popup(s.x, s.y - 14, '-2', '#ff8fa5');
     sfx.dark();
-  } else if (s.kind === 'dark') {
+  } else if (s.kind === 'dark' || s.kind === 'bomb') {
     combo = 0;
     score = Math.max(0, score - 3);
     shakeT = 0.25;
-    burst(s.x, s.y, '#ff5c7a', 10);
+    burst(s.x, s.y, s.kind === 'bomb' ? '#ff9f43' : '#ff5c7a', 10);
     popup(s.x, s.y - 14, '-3', '#ff8fa5');
     sfx.dark();
-  } else if (s.kind === 'gold') {
+  } else if (s.kind === 'clock') {
+    timeLeft = Math.min(GAME_TIME, timeLeft + 3);
+    burst(s.x, s.y, '#8fd0ff', 10);
+    popup(s.x, s.y - 14, '+3秒', '#8fd0ff');
+    sfx.gold();
+  } else if (s.kind === 'gold' || s.kind === 'big') {
     combo++;
-    const gain = feverTime > 0 ? 10 : 5;
+    const gain = (feverTime > 0 ? 10 : 5) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
     score += gain;
     burst(s.x, s.y, '#ffe97a', 16);
     popup(s.x, s.y - 14, '+' + gain, '#ffe97a');
     sfx.gold();
   } else {
     combo++;
-    const gain = feverTime > 0 ? 2 : 1;
+    const gain = (feverTime > 0 ? 2 : 1) + (combo >= 10 ? 2 : combo >= 5 ? 1 : 0);
     score += gain;
     burst(s.x, s.y, feverTime > 0 ? '#ff85b3' : '#ffd94d', feverTime > 0 ? 12 : 8);
     popup(s.x, s.y - 14, '+' + gain, feverTime > 0 ? '#ff85b3' : '#ffd94d');
@@ -456,7 +493,7 @@ function onCatch(s) {
   }
   if (combo > maxCombo) maxCombo = combo;
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
-  if (s.kind !== 'dark' && s.kind !== 'meteor' && feverTime <= 0 && combo >= FEVER_NEED) {
+  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
     feverTime = FEVER_DURATION;
     feverCount++;
     stageEl.classList.add('fever');
@@ -466,7 +503,7 @@ function onCatch(s) {
 }
 
 function onMiss(s) {
-  if (s.kind === 'dark' || s.kind === 'meteor') return; // 黒い星と隕石は落として正解
+  if (s.kind === 'dark' || s.kind === 'meteor' || s.kind === 'bomb') return; // 黒い星・隕石・バクダンは落として正解
   misses++;
   if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
   combo = 0;
