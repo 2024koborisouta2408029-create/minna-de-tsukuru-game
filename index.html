@@ -111,9 +111,9 @@
 <body>
   <h1>⭐ みんなで作るゲーム</h1>
   <p class="sub">テスト用ゲーム「星あつめ」― 30秒で星を何個あつめられる？<br>
-  金の星は+5点、黒い星は-3点。落とすとコンボが切れるよ。<br>
+  金の星は+5点、黒い星は-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
   落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金） +5</span> ／ <span class="bad">★ お邪魔（黒） -3</span> ／ <span class="fever">5連続でフィーバー</span></p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金） +5</span> ／ <span class="bad">★ お邪魔（黒） -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
@@ -226,7 +226,7 @@ let feverTime = 0;
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
 let timeLeft, countdownT, lastCountShown;
-let lastSpawn, lastTime, rafId, shakeT, elapsed;
+let lastSpawn, lastTime, rafId, shakeT, flashT, elapsed;
 let moveDir = 0;
 let pausedFrom = 'playing';
 let best = 0;
@@ -239,7 +239,7 @@ function reset() {
   feverTime = 0;
   stageEl.classList.remove('fever');
   timeLeft = GAME_TIME; elapsed = 0;
-  lastSpawn = 0; shakeT = 0;
+  lastSpawn = 0; shakeT = 0; flashT = 0;
   updateHud();
 }
 
@@ -257,14 +257,15 @@ function updateHud() {
 function spawnStar() {
   const roll = Math.random();
   let kind = 'normal';
-  if (elapsed > 5 && roll < 0.08) kind = 'dark';
-  else if (roll < 0.16) kind = 'gold';
+  if (elapsed > 5 && roll < 0.10) kind = 'meteor';
+  else if (elapsed > 5 && roll < 0.18) kind = 'dark';
+  else if (roll < 0.26) kind = 'gold';
   stars.push({
     kind: kind,
     x: 22 + Math.random() * (W - 44),
     y: -22,
-    r: kind === 'gold' ? 14 : 10,
-    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0),
+    r: kind === 'gold' ? 14 : kind === 'meteor' ? 12 : 10,
+    speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0),
     rot: Math.random() * Math.PI * 2
   });
 }
@@ -281,6 +282,27 @@ function burst(x, y, color, n) {
 }
 function popup(x, y, text, color) {
   popups.push({ x: x, y: y, text: text, color: color, life: 0.8 });
+}
+
+function drawMeteor(x, y, r, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = '#4a4a58';
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.72;
+    const a = (Math.PI / 6) * i;
+    ctx[i === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#2c2c38';
+  ctx.beginPath();
+  ctx.arc(-r * 0.3, -r * 0.2, r * 0.22, 0, Math.PI * 2);
+  ctx.arc(r * 0.35, r * 0.3, r * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawStarShape(x, y, r, rot, fill, stroke) {
@@ -316,8 +338,13 @@ function draw(now) {
   }
   for (const s of stars) {
     if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700');
+    else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a');
     else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null);
+  }
+  if (flashT > 0) {
+    ctx.fillStyle = 'rgba(255, 60, 60, 0.25)';
+    ctx.fillRect(-10, -10, W + 20, H + 20);
   }
   // キャッチ時のキラキラ
   for (const p of particles) {
@@ -397,7 +424,15 @@ function draw(now) {
 function onCatch(s) {
   caught++;
   player.squash = 0.12;
-  if (s.kind === 'dark') {
+  if (s.kind === 'meteor') {
+    combo = 0;
+    score = Math.max(0, score - 2);
+    shakeT = 0.25;
+    flashT = 0.25;
+    burst(s.x, s.y, '#ff7b7b', 10);
+    popup(s.x, s.y - 14, '-2', '#ff8fa5');
+    sfx.dark();
+  } else if (s.kind === 'dark') {
     combo = 0;
     score = Math.max(0, score - 3);
     shakeT = 0.25;
@@ -421,7 +456,7 @@ function onCatch(s) {
   }
   if (combo > maxCombo) maxCombo = combo;
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
-  if (s.kind !== 'dark' && feverTime <= 0 && combo >= FEVER_NEED) {
+  if (s.kind !== 'dark' && s.kind !== 'meteor' && feverTime <= 0 && combo >= FEVER_NEED) {
     feverTime = FEVER_DURATION;
     feverCount++;
     stageEl.classList.add('fever');
@@ -431,7 +466,7 @@ function onCatch(s) {
 }
 
 function onMiss(s) {
-  if (s.kind === 'dark') return; // 黒い星は落として正解
+  if (s.kind === 'dark' || s.kind === 'meteor') return; // 黒い星と隕石は落として正解
   misses++;
   if (combo >= 2) popup(s.x, H - 14, 'コンボ終了', '#aab4e8');
   combo = 0;
@@ -475,6 +510,7 @@ function step(dt, now) {
 
 function updateFx(dt) {
   if (shakeT > 0) shakeT -= dt;
+  if (flashT > 0) flashT -= dt;
   particles = particles.filter(p => {
     p.life -= dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
