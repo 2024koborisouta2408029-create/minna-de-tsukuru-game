@@ -163,7 +163,7 @@
   金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
   落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。<br>
   スペース長押しで攻撃。星（敵）を10体撃破ごとに惑星ボスが出現！</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bonus">✦ レア（水色）+3</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span></p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bonus">✦ レア（水色）+3</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span> ／ <span class="bonus">🩷ピンク星 6秒ビッグ化＆無敵</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
@@ -218,7 +218,8 @@
   </div>
 
   <footer>次世代ゲーム制作手法 テスト用リポジトリ ／ みんなで改良していきましょう<br>
-  <a href="hoshi3d.html" style="color:#8fd0ff">▶ 星あつめ3D（実験版・PR #9）も遊べます</a></footer>
+  <a href="hoshi3d.html" style="color:#8fd0ff">▶ 星あつめ3D（実験版・PR #9）も遊べます</a><br>
+  <a href="hoshi-life.html" style="color:#8fd0ff">▶ 星あつめ ライフ制バージョン（PR #16）も遊べます</a></footer>
 
 <script>
 'use strict';
@@ -251,7 +252,7 @@ const BOSS_EVERY = 10;    // 何体撃破ごとにボスが出るか
 const BOSS_TIME = 25;     // ボス戦の制限時間（秒）
 const BOSS_HP_BONUS = 20; // ボスHP = 呼び出しまでに倒した敵10体のHP合計 + 20 × ボスの番号
 // 敵（星）のHP: ボスのHP計算にも使う。とけいは敵ではないので対象外
-const STAR_HP = { normal: 3, gold: 5, big: 6, dark: 8, meteor: 6, bomb: 8, rare: 3 };
+const STAR_HP = { normal: 3, gold: 5, big: 6, dark: 8, meteor: 6, bomb: 8, pink: 4, rare: 3 };
 // 惑星ボスの色セット（ボスの番号で切り替わる）
 const PLANETS = [
   { body: '#b388ff', dark: '#7a4ae2', ring: '#e6b8ff', name: 'むらさき惑星' },
@@ -315,7 +316,7 @@ for (let i = 0; i < 70; i++) {
   });
 }
 
-// ---------- 夜空の月・雲・丘（見た目だけ、PR #17） ----------
+// ---------- 夜空の月・雲・丘（見た目だけ） ----------
 const clouds = [
   { x: 40, y: 70, s: 1.0, v: 6 }, { x: 210, y: 130, s: 0.7, v: 4 },
   { x: 120, y: 210, s: 0.85, v: 5 }, { x: 290, y: 260, s: 0.6, v: 3.5 },
@@ -421,6 +422,7 @@ let lastShot = 0;
 let score, combo, maxCombo, caught, misses, feverCount;
 let goldCaught, hazardsAvoided, constellationDone;
 let feverTime = 0;
+let powerT = 0; // ピンクの星のビッグ化＆無敵の残り時間（PR #16）
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
 let timeLeft, countdownT, lastCountShown;
@@ -501,6 +503,7 @@ function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
   stars = []; bullets = []; particles = []; popups = []; shootingStars = [];
   score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
+  powerT = 0;
   goldCaught = 0; hazardsAvoided = 0; constellationDone = 0;
   defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = BOSS_EVERY; bossNumber = 0; boss = null;
@@ -544,16 +547,17 @@ function spawnStar(fromBoss) {
   else if (roll < 0.05) kind = 'rare';   // レアな水色の星 +3点（PR #16、出現率5%に調整）
   else if (roll < 0.10) kind = 'clock';
   else if (roll < 0.14) kind = 'big';
-  else if (elapsed > 5 && roll < 0.22) kind = 'meteor';
-  else if (elapsed > 5 && roll < 0.29) kind = 'dark';
-  else if (elapsed > 5 && roll < 0.33) kind = 'bomb';
-  else if (roll < 0.40) kind = 'gold';
+  else if (roll < 0.17) kind = 'pink';
+  else if (elapsed > 5 && roll < 0.25) kind = 'meteor';
+  else if (elapsed > 5 && roll < 0.32) kind = 'dark';
+  else if (elapsed > 5 && roll < 0.36) kind = 'bomb';
+  else if (roll < 0.43) kind = 'gold';
   stars.push({
     kind: kind,
     hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0,
     x: 22 + Math.random() * (W - 44),
     y: -22,
-    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : 10,
+    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : kind === 'pink' ? 12 : 10,
     speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0),
     rot: Math.random() * Math.PI * 2,
     drift: (Math.random() * 2 - 1) * 45,   // 星のゆらぎ（PR #16）
@@ -716,7 +720,6 @@ function draw(now) {
   if (shakeT > 0) {
     ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
   }
-  // 夜空・月・雲・丘（PR #17）
   drawSky(now);
   // 瞬く星空
   for (const b of bgStars) {
@@ -798,6 +801,7 @@ function draw(now) {
     else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'bomb') drawBomb(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
+    else if (s.kind === 'pink') drawStarShape(s.x, s.y, s.r, s.rot, '#ff7ad9', '#ff4fc3', 'rgba(255, 122, 217, .9)');
     else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a', 'rgba(255, 92, 122, .55)');
     else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null, 'rgba(255, 190, 40, .95)');
     if (s.hitT > 0 && s.kind !== 'clock') drawStarShape(s.x, s.y, s.r, s.rot, 'rgba(255,255,255,.65)', null);
@@ -864,15 +868,15 @@ function draw(now) {
   ctx.rotate(player.tilt);
   const sq = player.squash > 0 ? 0.82 : 1;
   ctx.scale(2 - sq > 1.18 ? 1.18 : 2 - sq, sq);
-  ctx.shadowColor = 'rgba(87, 199, 255, .8)';
+  ctx.shadowColor = powerT > 0 ? 'rgba(255, 159, 226, .8)' : 'rgba(87, 199, 255, .8)';
   ctx.shadowBlur = 16;
-  const bodyGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, player.r + 2);
-  bodyGrad.addColorStop(0, '#aee6ff');
-  bodyGrad.addColorStop(0.55, '#57c7ff');
-  bodyGrad.addColorStop(1, '#2a7fd6');
+  const bodyGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, (powerT > 0 ? 20 : player.r) + 2);
+  bodyGrad.addColorStop(0, powerT > 0 ? '#ffd0f2' : '#aee6ff');
+  bodyGrad.addColorStop(0.55, powerT > 0 ? '#ff9fe2' : '#57c7ff');
+  bodyGrad.addColorStop(1, powerT > 0 ? '#d64fb0' : '#2a7fd6');
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
-  ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+  ctx.arc(0, 0, powerT > 0 ? 20 : player.r, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
   // ハイライト
@@ -897,6 +901,16 @@ function draw(now) {
   ctx.arc(0, 2, 4, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
   ctx.restore();
+  if (powerT > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(elapsed * 10);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   // 移動中の残像（進行方向の逆側に薄い丸を3つ、PR #17）
   if (moveDir !== 0) {
     for (let i = 1; i <= 3; i++) {
@@ -1057,6 +1071,14 @@ function bossEscapes() {
 function onCatch(s) {
   caught++;
   player.squash = 0.12;
+  if ((s.kind === 'dark' || s.kind === 'bomb' || s.kind === 'meteor') && powerT > 0) {
+    // ビッグ化＆無敵中はお邪魔系を粉砕して +1点（PR #16）
+    score += 1;
+    burst(s.x, s.y, '#ffb84d', 12);
+    popup(s.x, s.y - 14, '粉砕+1', '#ffb84d');
+    sfx.hit();
+    return;
+  }
   if (s.kind === 'meteor') {
     combo = 0;
     score = Math.max(0, score - 2);
@@ -1072,6 +1094,11 @@ function onCatch(s) {
     burst(s.x, s.y, s.kind === 'bomb' ? '#ff9f43' : '#ff5c7a', 10);
     popup(s.x, s.y - 14, '-3', '#ff8fa5');
     sfx.dark();
+  } else if (s.kind === 'pink') {
+    powerT = 6;
+    burst(s.x, s.y, '#ff7ad9', 12);
+    popup(s.x, s.y - 14, 'ビッグ化＆無敵!', '#ff7ad9');
+    sfx.gold();
   } else if (s.kind === 'clock') {
     timeLeft = Math.min(GAME_TIME, timeLeft + 3);
     burst(s.x, s.y, '#8fd0ff', 10);
@@ -1106,8 +1133,12 @@ function onCatch(s) {
   }
   if (s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big' || s.kind === 'rare') lightConstellationStar();
   if (combo > maxCombo) maxCombo = combo;
+  if ((s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big' || s.kind === 'rare') && combo > 0 && combo % 10 === 0) {
+    score += 5;
+    popup(s.x, s.y - 34, combo + 'コンボ! +5', '#7ee8fa');
+  }
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
-  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
+  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && s.kind !== 'pink' && feverTime <= 0 && combo >= FEVER_NEED) {
     feverTime = FEVER_DURATION;
     feverCount++;
     stageEl.classList.add('fever');
@@ -1126,6 +1157,7 @@ function onMiss(s) {
 
 function step(dt, now) {
   elapsed += dt;
+  if (powerT > 0) powerT = Math.max(0, powerT - dt);
   if (boss) {
     // ボス戦中は本体タイマーとフィーバーを止め、ボスの制限時間を減らす
     boss.timeLeft -= dt;
@@ -1195,7 +1227,8 @@ function step(dt, now) {
     if (s.hitT > 0) s.hitT -= dt;
     if (s.deadByShot) { defeatByShot(s); return false; }
     const dx = s.x - player.x, dy = s.y - player.y;
-    if (dx * dx + dy * dy < (s.r + player.r) * (s.r + player.r)) {
+    const pr = powerT > 0 ? 20 : player.r;
+    if (dx * dx + dy * dy < (s.r + pr) * (s.r + pr)) {
       onCatch(s);
       return false;
     }
