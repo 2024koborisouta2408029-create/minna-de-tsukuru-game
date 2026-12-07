@@ -138,7 +138,7 @@
   金の星・ビッグ星は+5点、時計は+3秒、黒い星・バクダンは-3点、隕石は-2点。落とすとコンボが切れるよ。<br>
   落とさず5連続キャッチでフィーバータイム！（5秒間、星が大量＆得点2倍）コンボ5で+1・10で+2ボーナス。<br>
   スペース長押しで攻撃。星（敵）を10体撃破ごとに惑星ボスが出現！</p>
-  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span></p>
+  <p class="legend">★ 通常 +1 ／ <span class="bonus">★ ボーナス（金）・🌟ビッグ星 +5</span> ／ <span class="bonus">⏰ とけい +3秒</span> ／ <span class="bad">★ お邪魔（黒）・💣バクダン -3</span> ／ <span class="bad">☄ 隕石 -2</span> ／ <span class="fever">5連続でフィーバー</span> ／ <span class="bonus">✦ 星座完成 +10</span> ／ <span class="bonus">🩷ピンク星 6秒ビッグ化＆無敵</span></p>
 
   <div id="hud" class="col">
     <div>スコア <span id="score">0</span></div>
@@ -226,7 +226,7 @@ const BOSS_EVERY = 10;    // 何体撃破ごとにボスが出るか
 const BOSS_TIME = 25;     // ボス戦の制限時間（秒）
 const BOSS_HP_BONUS = 20; // ボスHP = 呼び出しまでに倒した敵10体のHP合計 + 20 × ボスの番号
 // 敵（星）のHP: ボスのHP計算にも使う。とけいは敵ではないので対象外
-const STAR_HP = { normal: 3, gold: 5, big: 6, dark: 8, meteor: 6, bomb: 8 };
+const STAR_HP = { normal: 3, gold: 5, big: 6, dark: 8, meteor: 6, bomb: 8, pink: 4 };
 // 惑星ボスの色セット（ボスの番号で切り替わる）
 const PLANETS = [
   { body: '#b388ff', dark: '#7a4ae2', ring: '#e6b8ff', name: 'むらさき惑星' },
@@ -290,6 +290,101 @@ for (let i = 0; i < 70; i++) {
   });
 }
 
+// ---------- 夜空の月・雲・丘（見た目だけ） ----------
+const clouds = [
+  { x: 40, y: 70, s: 1.0, v: 6 }, { x: 210, y: 130, s: 0.7, v: 4 },
+  { x: 120, y: 210, s: 0.85, v: 5 }, { x: 290, y: 260, s: 0.6, v: 3.5 },
+];
+const fireflies = [];
+for (let i = 0; i < 14; i++) {
+  fireflies.push({
+    x: Math.random() * W, y: H - 20 - Math.random() * 70,
+    phase: Math.random() * Math.PI * 2, speed: 0.5 + Math.random() * 1.2,
+  });
+}
+function drawSky(now) {
+  // 夜空のグラデーション（時間でほんのり色が移る）
+  const shift = Math.sin(elapsed / 12) * 0.04;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2a1a5e');
+  sky.addColorStop(0.55, '#1b2650');
+  sky.addColorStop(0.85, '#141b3d');
+  sky.addColorStop(1, '#0c1230');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+  // 星雲のにじみ
+  const neb1 = ctx.createRadialGradient(80, 120, 4, 80, 120, 110);
+  neb1.addColorStop(0, 'rgba(255, 107, 157, ' + (0.10 + shift) + ')');
+  neb1.addColorStop(1, 'rgba(255, 107, 157, 0)');
+  ctx.fillStyle = neb1;
+  ctx.fillRect(0, 0, W, H);
+  const neb2 = ctx.createRadialGradient(300, 200, 4, 300, 200, 120);
+  neb2.addColorStop(0, 'rgba(126, 232, 250, 0.09)');
+  neb2.addColorStop(1, 'rgba(126, 232, 250, 0)');
+  ctx.fillStyle = neb2;
+  ctx.fillRect(0, 0, W, H);
+  // オーロラの帯
+  ctx.save();
+  ctx.globalAlpha = 0.10 + 0.04 * Math.sin(now / 1600);
+  ctx.fillStyle = '#7ee8a2';
+  ctx.beginPath();
+  ctx.moveTo(0, 96);
+  for (let x = 0; x <= W; x += 24) {
+    ctx.lineTo(x, 96 + Math.sin(x / 70 + now / 1800) * 16 - 12);
+  }
+  for (let x = W; x >= 0; x -= 24) {
+    ctx.lineTo(x, 128 + Math.sin(x / 70 + now / 1800) * 16 - 12);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // 月とハロー
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 244, 190, .9)';
+  ctx.shadowBlur = 34;
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath(); ctx.arc(292, 58, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(230, 210, 150, .5)';
+  ctx.beginPath(); ctx.arc(284, 52, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(300, 66, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(294, 46, 2.5, 0, Math.PI * 2); ctx.fill();
+  // 流れ星（約7秒に1本）
+  const cycle = now % 7000;
+  if (cycle < 900) {
+    const p = cycle / 900;
+    const sx = 40 + p * 220, sy = 30 + p * 90;
+    const grad = ctx.createLinearGradient(sx, sy, sx - 46, sy + 16);
+    grad.addColorStop(0, 'rgba(255,255,255,.95)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = grad; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 46, sy + 16); ctx.stroke();
+  }
+  // ゆっくり流れる雲
+  ctx.fillStyle = 'rgba(255, 255, 255, .055)';
+  for (const c of clouds) {
+    const cx = ((c.x + now / 1000 * c.v) % (W + 120)) - 60;
+    ctx.beginPath();
+    ctx.ellipse(cx, c.y, 34 * c.s, 10 * c.s, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 22 * c.s, c.y + 3, 24 * c.s, 8 * c.s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 地平線の丘シルエット
+  ctx.fillStyle = '#0e1430';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.quadraticCurveTo(90, H - 52, 180, H - 26);
+  ctx.quadraticCurveTo(270, H - 6, 360, H - 34);
+  ctx.lineTo(360, H);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#121a3e';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.quadraticCurveTo(120, H - 28, 240, H - 12);
+  ctx.quadraticCurveTo(310, H - 4, 360, H - 18);
+  ctx.lineTo(360, H);
+  ctx.closePath(); ctx.fill();
+}
+
 // ---------- ゲームの状態 ----------
 // mode: 'idle'（開始前） 'countdown' 'playing' 'paused' 'finished'
 let mode = 'idle';
@@ -301,6 +396,7 @@ let lastShot = 0;
 let score, combo, maxCombo, caught, misses, feverCount;
 let goldCaught, hazardsAvoided, constellationDone;
 let feverTime = 0;
+let powerT = 0; // ピンクの星のビッグ化＆無敵の残り時間（PR #16）
 const FEVER_NEED = 5;       // フィーバー発動に必要な連続キャッチ数（PR #3）
 const FEVER_DURATION = 5.0; // フィーバーの継続時間（秒）
 let timeLeft, countdownT, lastCountShown;
@@ -380,6 +476,7 @@ function reset() {
   player = { x: W / 2, y: H - 38, r: 13, speed: 320, tilt: 0, squash: 0 };
   stars = []; bullets = []; particles = []; popups = []; shootingStars = [];
   score = 0; combo = 0; maxCombo = 0; caught = 0; misses = 0; feverCount = 0;
+  powerT = 0;
   goldCaught = 0; hazardsAvoided = 0; constellationDone = 0;
   defeats = 0; bossHpPool = 0; bossDownCount = 0;
   nextBossAt = BOSS_EVERY; bossNumber = 0; boss = null;
@@ -422,16 +519,17 @@ function spawnStar(fromBoss) {
   if (fromBoss) kind = 'dark';
   else if (roll < 0.05) kind = 'clock';
   else if (roll < 0.09) kind = 'big';
-  else if (elapsed > 5 && roll < 0.18) kind = 'meteor';
-  else if (elapsed > 5 && roll < 0.25) kind = 'dark';
-  else if (elapsed > 5 && roll < 0.29) kind = 'bomb';
-  else if (roll < 0.36) kind = 'gold';
+  else if (roll < 0.12) kind = 'pink';
+  else if (elapsed > 5 && roll < 0.21) kind = 'meteor';
+  else if (elapsed > 5 && roll < 0.28) kind = 'dark';
+  else if (elapsed > 5 && roll < 0.32) kind = 'bomb';
+  else if (roll < 0.39) kind = 'gold';
   stars.push({
     kind: kind,
     hp: STAR_HP[kind] || 0, maxHp: STAR_HP[kind] || 0, hitT: 0,
     x: 22 + Math.random() * (W - 44),
     y: -22,
-    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : 10,
+    r: kind === 'gold' ? 14 : kind === 'big' ? 18 : kind === 'meteor' ? 12 : kind === 'clock' ? 13 : kind === 'pink' ? 12 : 10,
     speed: 110 + Math.random() * 120 + elapsed * 4 + (feverTime > 0 ? 40 : 0) + (kind === 'meteor' ? 30 : 0) + (kind === 'big' ? 40 : 0),
     rot: Math.random() * Math.PI * 2
   });
@@ -592,6 +690,7 @@ function draw(now) {
   if (shakeT > 0) {
     ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
   }
+  drawSky(now);
   // 瞬く星空
   for (const b of bgStars) {
     const tw = 0.35 + 0.65 * Math.abs(Math.sin(now / 1000 * b.speed + b.phase));
@@ -599,6 +698,17 @@ function draw(now) {
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // 丘の上のホタル（PR #17）
+  for (const f of fireflies) {
+    const fy = f.y - Math.sin(now / 900 + f.phase) * 8;
+    const fx = f.x + Math.sin(now / 1400 + f.phase) * 10;
+    const glow = 0.35 + 0.65 * Math.abs(Math.sin(now / 700 * f.speed + f.phase));
+    ctx.save();
+    ctx.shadowColor = '#ffe97a'; ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(255, 233, 122, ' + glow.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(fx, fy, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
   drawBoss();
   // 星座（うっすら見えるガイドが、キャッチのたびに光っていく。PR #15）
@@ -648,11 +758,19 @@ function draw(now) {
     ctx.beginPath(); ctx.arc(sh.x, sh.y, 2, 0, Math.PI * 2); ctx.fill();
   }
   for (const s of stars) {
+    if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb') {
+      const trail = ctx.createLinearGradient(s.x, s.y - s.r, s.x, s.y - s.r - 26);
+      trail.addColorStop(0, 'rgba(255, 217, 77, .45)');
+      trail.addColorStop(1, 'rgba(255, 217, 77, 0)');
+      ctx.strokeStyle = trail; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y - s.r); ctx.lineTo(s.x, s.y - s.r - 26); ctx.stroke();
+    }
     if (s.kind === 'gold') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ffb700', 'rgba(255, 190, 40, .95)');
     else if (s.kind === 'big') drawStarShape(s.x, s.y, s.r, s.rot, '#ffe97a', '#ff9d00', 'rgba(255, 190, 40, .95)');
     else if (s.kind === 'meteor') drawMeteor(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'bomb') drawBomb(s.x, s.y, s.r, s.rot);
     else if (s.kind === 'clock') drawClock(s.x, s.y, s.r);
+    else if (s.kind === 'pink') drawStarShape(s.x, s.y, s.r, s.rot, '#ff7ad9', '#ff4fc3', 'rgba(255, 122, 217, .9)');
     else if (s.kind === 'dark') drawStarShape(s.x, s.y, s.r, s.rot, '#3a3f5c', '#ff5c7a', 'rgba(255, 92, 122, .55)');
     else drawStarShape(s.x, s.y, s.r, s.rot, '#ffd94d', null, 'rgba(255, 190, 40, .95)');
     if (s.hitT > 0 && s.kind !== 'clock') drawStarShape(s.x, s.y, s.r, s.rot, 'rgba(255,255,255,.65)', null);
@@ -719,9 +837,9 @@ function draw(now) {
   ctx.rotate(player.tilt);
   const sq = player.squash > 0 ? 0.82 : 1;
   ctx.scale(2 - sq > 1.18 ? 1.18 : 2 - sq, sq);
-  ctx.fillStyle = '#57c7ff';
+  ctx.fillStyle = powerT > 0 ? '#ff9fe2' : '#57c7ff';
   ctx.beginPath();
-  ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+  ctx.arc(0, 0, powerT > 0 ? 20 : player.r, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#0c2a44';
   ctx.beginPath();
@@ -729,6 +847,16 @@ function draw(now) {
   ctx.arc(5, -3, 2.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  if (powerT > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(elapsed * 10);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   // スコアのポップ表示
   ctx.textAlign = 'center';
   ctx.font = 'bold 16px sans-serif';
@@ -859,6 +987,14 @@ function bossEscapes() {
 function onCatch(s) {
   caught++;
   player.squash = 0.12;
+  if ((s.kind === 'dark' || s.kind === 'bomb' || s.kind === 'meteor') && powerT > 0) {
+    // ビッグ化＆無敵中はお邪魔系を粉砕して +1点（PR #16）
+    score += 1;
+    burst(s.x, s.y, '#ffb84d', 12);
+    popup(s.x, s.y - 14, '粉砕+1', '#ffb84d');
+    sfx.hit();
+    return;
+  }
   if (s.kind === 'meteor') {
     combo = 0;
     score = Math.max(0, score - 2);
@@ -874,6 +1010,11 @@ function onCatch(s) {
     burst(s.x, s.y, s.kind === 'bomb' ? '#ff9f43' : '#ff5c7a', 10);
     popup(s.x, s.y - 14, '-3', '#ff8fa5');
     sfx.dark();
+  } else if (s.kind === 'pink') {
+    powerT = 6;
+    burst(s.x, s.y, '#ff7ad9', 12);
+    popup(s.x, s.y - 14, 'ビッグ化＆無敵!', '#ff7ad9');
+    sfx.gold();
   } else if (s.kind === 'clock') {
     timeLeft = Math.min(GAME_TIME, timeLeft + 3);
     burst(s.x, s.y, '#8fd0ff', 10);
@@ -901,8 +1042,12 @@ function onCatch(s) {
   }
   if (s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big') lightConstellationStar();
   if (combo > maxCombo) maxCombo = combo;
+  if ((s.kind === 'normal' || s.kind === 'gold' || s.kind === 'big') && combo > 0 && combo % 10 === 0) {
+    score += 5;
+    popup(s.x, s.y - 34, combo + 'コンボ! +5', '#7ee8fa');
+  }
   // 落とさず FEVER_NEED 連続でフィーバー発動（PR #3）
-  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && feverTime <= 0 && combo >= FEVER_NEED) {
+  if (s.kind !== 'dark' && s.kind !== 'meteor' && s.kind !== 'bomb' && s.kind !== 'clock' && s.kind !== 'pink' && feverTime <= 0 && combo >= FEVER_NEED) {
     feverTime = FEVER_DURATION;
     feverCount++;
     stageEl.classList.add('fever');
@@ -921,6 +1066,7 @@ function onMiss(s) {
 
 function step(dt, now) {
   elapsed += dt;
+  if (powerT > 0) powerT = Math.max(0, powerT - dt);
   if (boss) {
     // ボス戦中は本体タイマーとフィーバーを止め、ボスの制限時間を減らす
     boss.timeLeft -= dt;
@@ -988,7 +1134,8 @@ function step(dt, now) {
     if (s.hitT > 0) s.hitT -= dt;
     if (s.deadByShot) { defeatByShot(s); return false; }
     const dx = s.x - player.x, dy = s.y - player.y;
-    if (dx * dx + dy * dy < (s.r + player.r) * (s.r + player.r)) {
+    const pr = powerT > 0 ? 20 : player.r;
+    if (dx * dx + dy * dy < (s.r + pr) * (s.r + pr)) {
       onCatch(s);
       return false;
     }
